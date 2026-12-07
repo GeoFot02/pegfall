@@ -156,7 +156,7 @@ textarea{width:100%;min-height:80px;margin-top:8px;background:var(--card);color:
 @keyframes pop{from{transform:scale(.7);opacity:0}}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:15;background:var(--card);border:2px solid var(--gold);color:var(--ink);padding:10px 18px;border-radius:14px;font-weight:600;max-width:calc(100% - 24px);text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .toast.in{animation:pop .3s cubic-bezier(.2,1.6,.4,1)}
-.frz{display:block;width:min(100%,520px);margin:12px auto 0;font-weight:800;background:var(--gold);color:#2a1248}
+.frz[hidden]{display:none}.frz{display:block;width:min(100%,520px);margin:12px auto 0;font-weight:800;background:var(--gold);color:#2a1248}
 .frz.on{background:linear-gradient(90deg,#ffd23f,#ff4f79,#ffd23f);background-size:200% 100%;color:#fff;animation:sh 1.2s linear infinite}
 .frz.cd{background:var(--card);color:var(--mut)}
 @keyframes sh{to{background-position:-200% 0}}
@@ -205,12 +205,13 @@ const TR=[
 
 /* ---------- State ---------- */
 const def=()=>({money:0,run:0,life:0,best:0,stars:0,starsTotal:0,prestiges:0,track:0,unl:1,tEarn:[0,0,0,0,0],done:[0,0,0,0,0],
-  u:{auto:0,val:0,rate:0,multi:0,bucket:0,gold:0,zap:0,mpeg:0,split:0},p:{all:0,start:0,off:0,goldp:0,auto:0,keep:0},ema:0,last:Date.now(),sound:1,buyMax:0,autoOn:1,ach:[],gold:0,taps:0,frz:0,frzCd:0});
+  u:{auto:0,frenzy:0,val:0,rate:0,multi:0,bucket:0,gold:0,zap:0,mpeg:0,split:0},p:{all:0,start:0,off:0,goldp:0,auto:0,keep:0},ema:0,last:Date.now(),sound:1,buyMax:0,autoOn:1,ach:[],gold:0,taps:0,frz:0,frzCd:0});
 let S=def();
 function merge(d){const D=def();S=Object.assign(D,d);S.u=Object.assign(def().u,d.u||{});S.p=Object.assign(def().p,d.p||{});
   ['tEarn','done'].forEach(k=>{const a=def()[k];(d[k]||[]).forEach((v,i)=>{if(i<a.length)a[i]=+v||0});S[k]=a});
   S.track=Math.min(S.track,S.unl-1);
-  if(d.u&&d.u.auto===undefined&&S.life>0)S.u.auto=1}
+  if(d.u&&d.u.auto===undefined&&S.life>0)S.u.auto=1;
+  if(d.u&&d.u.frenzy===undefined&&d.frzCd>0)S.u.frenzy=1}
 function save(){S.last=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function load(){try{const t=localStorage.getItem(KEY);if(t)merge(JSON.parse(t))}catch(e){}}
 
@@ -221,12 +222,14 @@ const bkB=(l=S.u.bucket)=>1+.2*l;
 const goldM=(l=S.p.goldp)=>10+5*l;
 const pMult=()=>(1+.1*S.stars)*Math.pow(2,S.p.all)*(1+.03*S.ach.length);
 const fz=()=>Date.now()<S.frz?2:1;
+const frzLen=(l=S.u.frenzy)=>45+15*l;
 const offE=(l=S.p.off)=>Math.min(.95,.2+.15*l);
 const startM=l=>l?100*Math.pow(8,l-1):0;
 const starGain=()=>Math.floor(Math.sqrt(S.run/1e5));
 
 const UP=[
  {id:'auto',n:'Auto-dropper',d:'Balls drop on their own, even when you are not tapping',b:25,g:1,max:1,ef:l=>l?'On':'Off'},
+ {id:'frenzy',n:'Frenzy',d:'A button that gives ×2 earnings for a while (5 min cooldown)',b:500,g:5,max:5,ef:l=>l?frzLen(l)+'s of ×2':'Not unlocked'},
  {id:'val',n:'Heavier balls',d:'Every ball is worth more',b:10,g:1.32,max:1e9,ef:l=>money(ballVal(l))},
  {id:'rate',n:'Faster drops',d:'The auto-dropper drops more often',req:'auto',b:15,g:1.55,max:35,ef:l=>ivl(l).toFixed(2)+'s'},
  {id:'multi',n:'Multi-drop',d:'More balls in every auto-drop',req:'auto',b:2000,g:25,max:4,ef:l=>(l+1)+(l?' balls':' ball')},
@@ -409,7 +412,7 @@ function buyUp(u){if(buyN(UP,u,S.u,()=>S.money,c=>S.money-=c)){if(u.id==='mpeg'|
 function buyPu(u){if(S.p[u.id]>=u.max||S.stars<cost(u,S.p[u.id]))return;S.stars-=cost(u,S.p[u.id]);S.p[u.id]++;tone(880,.15,'triangle',.08);tone(1320,.2,'triangle',.06,.06);renderUps();ui();save()}
 function autobuy(){let best=null,bc=Infinity;for(const u of UP){if(S.u[u.id]>=u.max||(u.req&&!S.u[u.req]))continue;const c=cost(u,S.u[u.id]);if(c<bc){bc=c;best=u}}if(best&&S.money>=bc){S.money-=bc;S.u[best.id]++;if(best.id==='mpeg'||best.id==='split')markPegs()}}
 function prestige(){const g=starGain();if(g<1)return;S.stars+=g;S.starsTotal+=g;S.prestiges++;
-  S.money=startM(S.p.start);S.run=0;S.u=def().u;S.tEarn=def().tEarn;S.track=0;S.ema=0;
+  S.money=startM(S.p.start);S.run=0;S.u=def().u;S.tEarn=def().tEarn;S.frz=0;S.frzCd=0;S.track=0;S.ema=0;
   if(!S.p.keep){S.unl=1;S.done=def().done}
   loadTrack(0);renderTracks();renderUps();save();confetti();fanfare();
   modal(`+${fmt(g)} stars!`,`All your earnings are now ×${fmt(pMult())}. Good luck!`);showTab('play')}
@@ -474,11 +477,11 @@ $('exp').addEventListener('click',()=>{save();$('saveTx').value=enc();$('saveMsg
 $('cpy').addEventListener('click',()=>{save();const t=enc();$('saveTx').value=t;navigator.clipboard.writeText(t).then(()=>$('saveMsg').textContent='Copied!',()=>$('saveMsg').textContent='Select and copy the code from the box.')});
 $('imp').addEventListener('click',()=>{try{merge(JSON.parse(decodeURIComponent(escape(atob($('saveTx').value.trim())))));loadTrack(S.track);renderTracks();renderUps();renderAch();save();$('saveMsg').textContent='Progress loaded!'}catch(e){$('saveMsg').textContent='That code is not valid.'}});
 $('snd').addEventListener('click',()=>{audio();S.sound=S.sound?0:1;ui();save()});
-$('frz').addEventListener('click',()=>{audio();const n=Date.now();if(n<S.frzCd)return;S.frz=n+60000;S.frzCd=n+300000;achv('frenzy');confetti();fanfare();ui();save()});
-function frzUi(){const n=Date.now(),b=$('frz');$('board').classList.toggle('fz',n<S.frz);
+$('frz').addEventListener('click',()=>{audio();const n=Date.now();if(!S.u.frenzy||n<S.frzCd)return;S.frz=n+frzLen()*1000;S.frzCd=n+300000;achv('frenzy');confetti();fanfare();ui();save()});
+function frzUi(){const n=Date.now(),b=$('frz');b.hidden=!S.u.frenzy;$('board').classList.toggle('fz',n<S.frz);
   if(n<S.frz){b.className='frz on';b.textContent=`FRENZY! ×2 earnings · ${Math.ceil((S.frz-n)/1000)}s`}
   else if(n<S.frzCd){const t=Math.ceil((S.frzCd-n)/1000);b.className='frz cd';b.textContent=`Frenzy ready in ${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`}
-  else{b.className='frz';b.textContent='Activate Frenzy: ×2 earnings for 60s'}}
+  else{b.className='frz';b.textContent=`Activate Frenzy: ×2 earnings for ${frzLen()}s`}}
 function modal(t,p){$('mt').textContent=t;$('mp').textContent=p;$('modal').hidden=false;$('mok').focus()}
 $('mok').addEventListener('click',()=>{$('modal').hidden=true});
 
