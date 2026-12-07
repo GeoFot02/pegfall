@@ -97,7 +97,7 @@ main{max-width:980px;margin:auto;padding:14px max(3vw,12px) 40px}
 .up p{margin:2px 0 0;font-size:14px;color:var(--mut)}
 .up .ef{color:var(--ink);font-size:13px}
 .buy{flex:none;width:118px;padding:6px 8px;background:var(--acc);color:#fff;line-height:1.2}
-.buy span{display:block;font-size:12px;opacity:.9}.buy b{font-size:15px;white-space:nowrap}
+.buy span{display:block;font-size:12px;opacity:.9}.buy b{font-size:15px;white-space:nowrap}.buy:disabled b{font-size:12px;white-space:normal}.buy.max b{font-size:15px}
 .buy.no{background:#4a2e6e;color:#a58fc4}
 .buy.max{background:#2b4f4a;color:var(--teal)}
 </style>
@@ -205,11 +205,12 @@ const TR=[
 
 /* ---------- State ---------- */
 const def=()=>({money:0,run:0,life:0,best:0,stars:0,starsTotal:0,prestiges:0,track:0,unl:1,tEarn:[0,0,0,0,0],done:[0,0,0,0,0],
-  u:{val:0,rate:0,multi:0,bucket:0,gold:0,zap:0,mpeg:0,split:0},p:{all:0,start:0,off:0,goldp:0,auto:0,keep:0},ema:0,last:Date.now(),sound:1,buyMax:0,autoOn:1,ach:[],gold:0,taps:0,frz:0,frzCd:0});
+  u:{auto:0,val:0,rate:0,multi:0,bucket:0,gold:0,zap:0,mpeg:0,split:0},p:{all:0,start:0,off:0,goldp:0,auto:0,keep:0},ema:0,last:Date.now(),sound:1,buyMax:0,autoOn:1,ach:[],gold:0,taps:0,frz:0,frzCd:0});
 let S=def();
 function merge(d){const D=def();S=Object.assign(D,d);S.u=Object.assign(def().u,d.u||{});S.p=Object.assign(def().p,d.p||{});
   ['tEarn','done'].forEach(k=>{const a=def()[k];(d[k]||[]).forEach((v,i)=>{if(i<a.length)a[i]=+v||0});S[k]=a});
-  S.track=Math.min(S.track,S.unl-1)}
+  S.track=Math.min(S.track,S.unl-1);
+  if(d.u&&d.u.auto===undefined&&S.life>0)S.u.auto=1}
 function save(){S.last=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function load(){try{const t=localStorage.getItem(KEY);if(t)merge(JSON.parse(t))}catch(e){}}
 
@@ -225,9 +226,10 @@ const startM=l=>l?100*Math.pow(8,l-1):0;
 const starGain=()=>Math.floor(Math.sqrt(S.run/1e5));
 
 const UP=[
+ {id:'auto',n:'Auto-dropper',d:'Balls drop on their own, even when you are not tapping',b:25,g:1,max:1,ef:l=>l?'On':'Off'},
  {id:'val',n:'Heavier balls',d:'Every ball is worth more',b:10,g:1.32,max:1e9,ef:l=>money(ballVal(l))},
- {id:'rate',n:'Faster drops',d:'Balls drop more often',b:15,g:1.55,max:35,ef:l=>ivl(l).toFixed(2)+'s'},
- {id:'multi',n:'Multi-drop',d:'More balls in every drop',b:2000,g:25,max:4,ef:l=>(l+1)+(l?' balls':' ball')},
+ {id:'rate',n:'Faster drops',d:'The auto-dropper drops more often',req:'auto',b:15,g:1.55,max:35,ef:l=>ivl(l).toFixed(2)+'s'},
+ {id:'multi',n:'Multi-drop',d:'More balls in every auto-drop',req:'auto',b:2000,g:25,max:4,ef:l=>(l+1)+(l?' balls':' ball')},
  {id:'bucket',n:'Boosted buckets',d:'+20% to all multipliers',b:120,g:1.9,max:1e9,ef:l=>'×'+bkB(l).toFixed(1)},
  {id:'gold',n:'Golden balls',d:'Chance for a golden ball worth much more',b:250,g:2.3,max:20,ef:l=>Math.round(gCh(l)*100)+'%'},
  {id:'zap',n:'Electric pegs',d:'Every peg hit pays out',b:400,g:2.1,max:1e9,ef:l=>(l*2)+'% of ball value per hit'},
@@ -402,10 +404,10 @@ function checkGoal(){const i=S.track;if(S.done[i]||S.tEarn[i]<TR[i].goal)return;
   if(i<TR.length-1){S.unl=Math.max(S.unl,i+2);modal(`Track “${TR[i].n}” complete!`,`You unlocked “${TR[i+1].n}” with ×${fmt(TR[i+1].tm)} earnings. Pick it from the cards above the board.`)}
   else modal('You beat every track!','Prestige to earn stars and come back stronger.');
   confetti();fanfare();renderTracks();save()}
-function buyN(list,u,lvls,cur,pay){let n=0;while(lvls[u.id]<u.max&&cur()>=cost(u,lvls[u.id])){pay(cost(u,lvls[u.id]));lvls[u.id]++;n++;if(!S.buyMax||n>=500)break}return n}
+function buyN(list,u,lvls,cur,pay){if(u.req&&!lvls[u.req])return 0;let n=0;while(lvls[u.id]<u.max&&cur()>=cost(u,lvls[u.id])){pay(cost(u,lvls[u.id]));lvls[u.id]++;n++;if(!S.buyMax||n>=500)break}return n}
 function buyUp(u){if(buyN(UP,u,S.u,()=>S.money,c=>S.money-=c)){if(u.id==='mpeg'||u.id==='split')markPegs();tone(700,.08,'triangle',.06);tone(1050,.1,'triangle',.05,.05);ui()}}
 function buyPu(u){if(S.p[u.id]>=u.max||S.stars<cost(u,S.p[u.id]))return;S.stars-=cost(u,S.p[u.id]);S.p[u.id]++;tone(880,.15,'triangle',.08);tone(1320,.2,'triangle',.06,.06);renderUps();ui();save()}
-function autobuy(){let best=null,bc=Infinity;for(const u of UP){if(S.u[u.id]>=u.max)continue;const c=cost(u,S.u[u.id]);if(c<bc){bc=c;best=u}}if(best&&S.money>=bc){S.money-=bc;S.u[best.id]++;if(best.id==='mpeg'||best.id==='split')markPegs()}}
+function autobuy(){let best=null,bc=Infinity;for(const u of UP){if(S.u[u.id]>=u.max||(u.req&&!S.u[u.req]))continue;const c=cost(u,S.u[u.id]);if(c<bc){bc=c;best=u}}if(best&&S.money>=bc){S.money-=bc;S.u[best.id]++;if(best.id==='mpeg'||best.id==='split')markPegs()}}
 function prestige(){const g=starGain();if(g<1)return;S.stars+=g;S.starsTotal+=g;S.prestiges++;
   S.money=startM(S.p.start);S.run=0;S.u=def().u;S.tEarn=def().tEarn;S.track=0;S.ema=0;
   if(!S.p.keep){S.unl=1;S.done=def().done}
@@ -432,6 +434,7 @@ function setRow(u,pre,lv,have,unit){
   $(pre+'e-'+u.id).textContent=mx?'Now: '+u.ef(l):u.ef(l)+'  →  '+u.ef(l+1);
   let n=1,tot=cost(u,l);
   if(pre==='u'&&S.buyMax&&!mx){let c=0,k=l;n=0;while(k<u.max&&n<500&&c+cost(u,k)<=have){c+=cost(u,k);k++;n++}if(n)tot=c;else n=1}
+  if(u.req&&!lv[u.req]){btn.className='buy no';btn.disabled=true;btn.firstChild.textContent='Locked';btn.lastChild.textContent='Needs '+UP.find(x=>x.id===u.req).n;return}
   btn.className='buy'+(mx?' max':have<tot?' no':'');btn.disabled=mx;
   btn.firstChild.textContent=mx?'Maxed':n>1?`Buy ×${n}`:'Buy';
   btn.lastChild.textContent=mx?'MAX':unit(tot);
@@ -451,7 +454,7 @@ function ui(){
   $('gbar').style.width=(pr*100)+'%';
   document.querySelectorAll('.tk').forEach((b,i)=>b.lastChild.style.setProperty('--p',(i<S.unl?Math.min(1,S.tEarn[i]/TR[i].goal)*100:0)+'%'));
   $('sVal').textContent=money(ballVal()*t.tm*pMult());
-  $('sIv').textContent=ivl().toFixed(2)+'s'+(S.u.multi?' ×'+(S.u.multi+1):'');
+  $('sIv').textContent=S.u.auto?ivl().toFixed(2)+'s'+(S.u.multi?' ×'+(S.u.multi+1):''):'By hand';
   $('sBalls').textContent=balls.length;$('sBest').textContent=money(S.best);
   setRows();
   const g=starGain();
@@ -459,7 +462,7 @@ function ui(){
   const pb=$('pbtn');pb.disabled=g<1;if(!pb.dataset.c)pb.textContent=g<1?'Prestige (needs 1 star)':`Prestige for +${fmt(g)} stars`;
   $('pnote').textContent=`Next star when this run’s earnings reach ${money(Math.pow(g+1,2)*1e5)} (now ${money(S.run)}).`;
   const at=$('autoTg');at.hidden=!S.p.auto;at.textContent='Auto-buy: '+(S.autoOn?'on':'off');
-  $('dUp').classList.toggle('on',UP.some(u=>S.u[u.id]<u.max&&S.money>=cost(u,S.u[u.id])));
+  $('dUp').classList.toggle('on',UP.some(u=>S.u[u.id]<u.max&&!(u.req&&!S.u[u.req])&&S.money>=cost(u,S.u[u.id])));
   $('dPr').classList.toggle('on',g>=1||PU.some(u=>S.p[u.id]<u.max&&S.stars>=cost(u,S.p[u.id])));
   $('snd').innerHTML=S.sound?ICON_ON:ICON_OFF;frzUi();
 }
@@ -485,7 +488,7 @@ cv.addEventListener('pointerdown',e=>{audio();const now=performance.now();if(now
   if(!tapped){tapped=true;$('hint').style.opacity=0}});
 
 function dur(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h}h ${m}m`:`${m}m`}
-function away(secs,eff){const g=S.ema*Math.min(secs,8*3600)*eff;if(g>0)earn(g,true);return g}
+function away(secs,eff){if(!S.u.auto)return 0;const g=S.ema*Math.min(secs,8*3600)*eff;if(g>0)earn(g,true);return g}
 
 /* ---------- Loop ---------- */
 let last=performance.now(),acc=0,autoT=0,uiT=0,saveT=0;
@@ -494,7 +497,7 @@ function loop(t){
   if(dt>3)away(dt,1);
   dt=Math.min(dt,.05);time+=dt;
   for(const p of movers)p.x=p.bx+Math.sin(time*p.sp+p.ph)*p.amp;
-  acc+=dt;const iv=ivl();let gd=0;while(acc>=iv&&gd<30){acc-=iv;gd++;for(let k=0;k<=S.u.multi;k++)spawn()}if(gd>=30)acc=0;
+  if(!S.u.auto)acc=0;else acc+=dt;const iv=ivl();let gd=0;while(acc>=iv&&gd<30){acc-=iv;gd++;for(let k=0;k<=S.u.multi;k++)spawn()}if(gd>=30)acc=0;
   const n=Math.ceil(dt*240);for(let i=0;i<n;i++)step(dt/n);
   fx(dt);pb=Math.min(4,pb+.6);db=Math.min(6,db+.35);
   secT+=dt;if(secT>=1){const r=secAcc/secT;S.ema=S.ema?S.ema*.8+r*.2:r;secAcc=0;secT=0;checkAch()}
