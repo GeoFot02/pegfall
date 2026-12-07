@@ -1,17 +1,17 @@
 # Pegfall
 
-Ένα incremental παιχνίδι τύπου Plinko: μπίλιες πέφτουν πάνω σε καρφάκια και καταλήγουν σε κουτιά με πολλαπλασιαστές.
+A Plinko-style incremental game: balls fall through pegs and land in buckets with multipliers.
 
-## Πώς παίζεται
+## How to play
 
-Άνοιξε το `index.html` σε οποιονδήποτε browser. Δεν χρειάζεται εγκατάσταση.
+Open `index.html` in any browser. Nothing to install.
 
-- **Παιχνίδι**: η πίστα. Οι μπίλιες πέφτουν μόνες τους, και πατώντας πάνω στην πίστα ρίχνεις κι άλλες.
-- **Αναβαθμίσεις**: αξία μπίλιας, ταχύτητα ρίψης, πολλαπλή ρίψη, ενισχυμένα κουτιά, χρυσές μπίλιες, ηλεκτρικά καρφιά.
-- **Prestige**: ξεκινάς από την αρχή με αστέρια που δίνουν μόνιμα μπόνους.
+- **Play**: the board. Balls drop on their own, and tapping the board drops more.
+- **Upgrades**: ball value, drop speed, multi-drop, boosted buckets, golden balls, electric pegs.
+- **Prestige**: start over and earn stars that give permanent bonuses.
 
-Πίστες: Κλασική, Ζιγκ-ζαγκ, Προφυλακτήρες, Εκκρεμές, Χάος.
+Tracks: Classic, Zigzag, Bumpers, Pendulum, Chaos.
 
-## Αποθήκευση
+## Saves
 
-Η πρόοδος αποθηκεύεται στο `localStorage` του browser με το κλειδί `pegfall-save-v1`. Κράτα το ίδιο κλειδί στις νέες εκδόσεις, για να μη χάνουν οι παίκτες την πρόοδό τους.
+Progress is stored in the browser's `localStorage` under the key `pegfall-save-v1`. Keep this key in future versions so players don't lose their progress.
