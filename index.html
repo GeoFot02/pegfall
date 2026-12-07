@@ -76,6 +76,7 @@ main{max-width:980px;margin:auto;padding:14px max(3vw,12px) 40px}
   <div class="tracks" id="tracks"></div>
   <div class="board" id="board"><canvas id="cv"></canvas><div class="hint" id="hint">Tap the board to drop a ball</div></div>
   <div class="goal"><div class="gl"><span id="gname"></span><span id="gtxt" class="num"></span></div><div class="meter"><i id="gbar"></i></div></div>
+  <button id="frz" class="frz"></button>
   <div class="stats">
     <div><span>Ball value</span><b id="sVal" class="num"></b></div>
     <div><span>Drop every</span><b id="sIv" class="num"></b></div>
@@ -135,6 +136,8 @@ textarea{width:100%;min-height:80px;margin-top:8px;background:var(--card);color:
   <p id="pnote" class="mut"></p>
   <h3 class="sec">Star shop</h3>
   <div id="pups" class="list"></div>
+  <h3 class="sec">Achievements <small id="achN" class="mut"></small></h3>
+  <div id="achs" class="achs"></div>
   <h3 class="sec">Save data</h3>
   <p class="mut">The game saves automatically in this browser. To move to another device, copy your save code and paste it there.</p>
   <div class="set"><button id="exp">Show code</button><button id="cpy">Copy</button><button id="imp">Load code</button><button id="rst" class="danger">Delete progress</button></div>
@@ -151,7 +154,19 @@ textarea{width:100%;min-height:80px;margin-top:8px;background:var(--card);color:
 .mbox p{margin:0 0 18px;color:var(--mut)}
 .mbox button{background:var(--acc);color:#fff;font-weight:800;padding:0 28px}
 @keyframes pop{from{transform:scale(.7);opacity:0}}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:15;background:var(--card);border:2px solid var(--gold);color:var(--ink);padding:10px 18px;border-radius:14px;font-weight:600;max-width:calc(100% - 24px);text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.toast.in{animation:pop .3s cubic-bezier(.2,1.6,.4,1)}
+.frz{display:block;width:min(100%,520px);margin:12px auto 0;font-weight:800;background:var(--gold);color:#2a1248}
+.frz.on{background:linear-gradient(90deg,#ffd23f,#ff4f79,#ffd23f);background-size:200% 100%;color:#fff;animation:sh 1.2s linear infinite}
+.frz.cd{background:var(--card);color:var(--mut)}
+@keyframes sh{to{background-position:-200% 0}}
+.board.fz{box-shadow:0 0 0 3px #ffd23f,0 0 30px rgba(255,210,63,.55)}
+.achs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:8px}
+.ach{background:var(--card);border-radius:12px;padding:8px 12px;opacity:.5}
+.ach.got{opacity:1;box-shadow:inset 0 0 0 2px var(--gold)}
+.ach b{display:block;font-size:14px}.ach span{font-size:12px;color:var(--mut)}
 </style>
+<div id="toast" class="toast" role="status" hidden></div>
 <div id="modal" class="modal" hidden><div class="mbox" role="dialog" aria-modal="true"><h3 id="mt"></h3><p id="mp"></p><button id="mok">Awesome!</button></div></div>
 
 <script>
@@ -190,7 +205,7 @@ const TR=[
 
 /* ---------- State ---------- */
 const def=()=>({money:0,run:0,life:0,best:0,stars:0,starsTotal:0,prestiges:0,track:0,unl:1,tEarn:[0,0,0,0,0],done:[0,0,0,0,0],
-  u:{val:0,rate:0,multi:0,bucket:0,gold:0,zap:0},p:{all:0,start:0,off:0,goldp:0,auto:0,keep:0},ema:0,last:Date.now(),sound:1,buyMax:0,autoOn:1});
+  u:{val:0,rate:0,multi:0,bucket:0,gold:0,zap:0,mpeg:0,split:0},p:{all:0,start:0,off:0,goldp:0,auto:0,keep:0},ema:0,last:Date.now(),sound:1,buyMax:0,autoOn:1,ach:[],gold:0,taps:0,frz:0,frzCd:0});
 let S=def();
 function merge(d){const D=def();S=Object.assign(D,d);S.u=Object.assign(def().u,d.u||{});S.p=Object.assign(def().p,d.p||{});
   ['tEarn','done'].forEach(k=>{const a=def()[k];(d[k]||[]).forEach((v,i)=>{if(i<a.length)a[i]=+v||0});S[k]=a});
@@ -203,7 +218,8 @@ const ivl=(l=S.u.rate)=>Math.max(.06,1.6*Math.pow(.89,l));
 const gCh=(l=S.u.gold)=>.01+.015*l;
 const bkB=(l=S.u.bucket)=>1+.2*l;
 const goldM=(l=S.p.goldp)=>10+5*l;
-const pMult=()=>(1+.1*S.stars)*Math.pow(2,S.p.all);
+const pMult=()=>(1+.1*S.stars)*Math.pow(2,S.p.all)*(1+.03*S.ach.length);
+const fz=()=>Date.now()<S.frz?2:1;
 const offE=(l=S.p.off)=>Math.min(.95,.2+.15*l);
 const startM=l=>l?100*Math.pow(8,l-1):0;
 const starGain=()=>Math.floor(Math.sqrt(S.run/1e5));
@@ -214,7 +230,9 @@ const UP=[
  {id:'multi',n:'Multi-drop',d:'More balls in every drop',b:2000,g:25,max:4,ef:l=>(l+1)+(l?' balls':' ball')},
  {id:'bucket',n:'Boosted buckets',d:'+20% to all multipliers',b:120,g:1.9,max:1e9,ef:l=>'×'+bkB(l).toFixed(1)},
  {id:'gold',n:'Golden balls',d:'Chance for a golden ball worth much more',b:250,g:2.3,max:20,ef:l=>Math.round(gCh(l)*100)+'%'},
- {id:'zap',n:'Electric pegs',d:'Every peg hit pays out',b:400,g:2.1,max:1e9,ef:l=>(l*2)+'% of ball value per hit'}
+ {id:'zap',n:'Electric pegs',d:'Every peg hit pays out',b:400,g:2.1,max:1e9,ef:l=>(l*2)+'% of ball value per hit'},
+ {id:'mpeg',n:'Multiplier pegs',d:'Gold pegs that make a ball worth ×1.5 (stacks)',b:1500,g:4,max:10,ef:l=>l+(l===1?' peg':' pegs')},
+ {id:'split',n:'Splitter pegs',d:'Teal pegs that clone the ball that hits them',b:5000,g:6,max:8,ef:l=>l+(l===1?' peg':' pegs')}
 ];
 const PU=[
  {id:'all',n:'Star power',d:'Doubles all earnings',b:5,g:3,max:1e9,ef:l=>'×'+fmt(Math.pow(2,l))},
@@ -225,6 +243,30 @@ const PU=[
  {id:'keep',n:'Track map',d:'Keep unlocked tracks after prestige',b:20,g:1,max:1,ef:l=>l?'Yes':'No'}
 ];
 const cost=(u,l)=>Math.ceil(u.b*Math.pow(u.g,l));
+const ACH=[
+ ['first','First coins','Earn $100',()=>S.life>=100],
+ ['k10','Pocket money','Earn $10K in total',()=>S.life>=1e4],
+ ['m1','Millionaire','Earn $1M in total',()=>S.life>=1e6],
+ ['b1','Billionaire','Earn $1B in total',()=>S.life>=1e9],
+ ['t1','Trillionaire','Earn $1T in total',()=>S.life>=1e12],
+ ['edge','Jackpot!','Land a ball in an edge bucket',null],
+ ['gold','Gold rush','Land 100 golden balls',()=>S.gold>=100],
+ ['crowd','Crowded board','Have 150 balls on the board at once',()=>balls.length>=150],
+ ['tap','Hands on','Drop 500 balls by hand',()=>S.taps>=500],
+ ['tr2','Zigzagger','Unlock Zigzag',()=>S.unl>=2],
+ ['tr3','Bounce house','Unlock Bumpers',()=>S.unl>=3],
+ ['tr4','Swing time','Unlock Pendulum',()=>S.unl>=4],
+ ['tr5','Agent of chaos','Unlock Chaos',()=>S.unl>=5],
+ ['chain','Chain reaction','A cloned ball splits again',null],
+ ['frenzy','Frenzied','Activate Frenzy',null],
+ ['pres','Born again','Prestige for the first time',()=>S.prestiges>=1]
+];
+let toastT=0;
+function toast(t){const el=$('toast');el.textContent=t;el.hidden=false;el.classList.remove('in');void el.offsetWidth;el.classList.add('in');clearTimeout(toastT);toastT=setTimeout(()=>{el.hidden=true},2600)}
+function achv(id){if(S.ach.includes(id))return;S.ach.push(id);const a=ACH.find(x=>x[0]===id);toast('Achievement unlocked: '+a[1]+' · +3% earnings');tone(784,.15,'triangle',.08);tone(1175,.25,'triangle',.07,.08);renderAch()}
+function checkAch(){for(const a of ACH)if(a[3]&&!S.ach.includes(a[0])&&a[3]())achv(a[0])}
+function renderAch(){$('achN').textContent=`${S.ach.length}/${ACH.length} · +${S.ach.length*3}% earnings`;
+  $('achs').innerHTML=ACH.map(a=>`<div class="ach${S.ach.includes(a[0])?' got':''}"><b>${a[1]}</b><span>${a[2]}</span></div>`).join('')}
 
 /* ---------- Board ---------- */
 const cv=$('cv'),ctx=cv.getContext('2d');
@@ -234,25 +276,34 @@ let shake=0,time=0;
 function loadTrack(i){
   cur=TR[i];let P=cur.build();const bs=P.filter(p=>p.bump);
   P=P.filter(p=>p.x-p.r>=15&&W-p.x-p.r>=15).filter(p=>p.bump||bs.every(b=>Math.hypot(b.x-p.x,b.y-p.y)>b.r+p.r+14));
-  P.forEach(p=>{p.f=0;p.bx=p.x});peg=P;movers=P.filter(p=>p.amp);grid=new Map();
+  P.forEach(p=>{p.f=0;p.bx=p.x;p.r0=p.r});peg=P;movers=P.filter(p=>p.amp);grid=new Map();
   P.filter(p=>!p.amp).forEach(p=>{const k=Math.floor(p.x/40)*1000+Math.floor(p.y/40);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(p)});
-  bp=cur.bk.map(()=>0);balls.length=0;parts.length=0;floats.length=0;
+  bp=cur.bk.map(()=>0);balls.length=0;parts.length=0;floats.length=0;markPegs();
 }
+function markPegs(){const st=peg.filter(p=>!p.bump&&!p.amp);st.forEach(p=>{p.k=0;p.r=p.r0});
+  const r=rng(99+S.track*7),o=st.filter(p=>p.y>150&&p.y<530).map(p=>[r(),p]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);let i=0;
+  for(let n=0;n<S.u.mpeg&&i<o.length;n++,i++){o[i].k='m';o[i].r=7}
+  for(let n=0;n<S.u.split&&i<o.length;n++,i++){o[i].k='s';o[i].r=7}}
 function spawn(x){
   if(balls.length>=CAP)return;
   const [a,b]=cur.drop;
-  balls.push({x:x??a+Math.random()*(b-a),y:30,vx:(Math.random()-.5)*30,vy:0,r:7,g:Math.random()<gCh(),tr:[],age:0});
+  balls.push({x:x??a+Math.random()*(b-a),y:30,vx:(Math.random()-.5)*30,vy:0,r:7,g:Math.random()<gCh(),tr:[],age:0,m:1,gen:0,hm:null});
 }
 function hit(b,p){
   const dx=b.x-p.x,dy=b.y-p.y,rr=b.r+p.r,d2=dx*dx+dy*dy;
   if(d2>=rr*rr||d2<1e-6)return;
   const d=Math.sqrt(d2),nx=dx/d,ny=dy/d;b.x=p.x+nx*rr;b.y=p.y+ny*rr;
+  if(p.k==='m'&&!(b.hm||(b.hm=new Set())).has(p)){b.hm.add(p);b.m*=1.5;p.f=1;tone(1250+Math.random()*200,.09,'triangle',.05);
+    if(floats.length<45)floats.push({x:p.x,y:p.y-10,t:.3,s:'×1.5',c:'#ffd23f',z:11})}
+  if(p.k==='s'&&(p.cd||0)<=time&&b.gen<3&&balls.length<CAP){p.cd=time+.3;p.f=1;b.gen++;
+    balls.push({x:b.x,y:b.y,vx:-b.vx+(Math.random()-.5)*60,vy:b.vy,r:7,g:b.g,tr:[],age:0,m:b.m,gen:b.gen,hm:b.hm?new Set(b.hm):null});
+    burst(p.x,p.y,6,172);tone(620,.1,'sine',.05);if(b.gen>=2)achv('chain')}
   const vn=b.vx*nx+b.vy*ny;
   if(vn<0){const tx=-ny,ty=nx,vt=b.vx*tx+b.vy*ty,vo=-vn*REST;b.vx=nx*vo+tx*vt*FR;b.vy=ny*vo+ty*vt*FR}
   if(p.kick){b.vx+=nx*p.kick;b.vy+=ny*p.kick*(ny<0?1:.4)}
   if(Math.abs(nx)<.2)b.vx+=(Math.random()-.5)*NUDGE;
   if(vn<-60){p.f=1;ping(p);if(p.bump){shake=Math.max(shake,2);boing()}
-    if(S.u.zap){earn(ballVal()*cur.tm*pMult()*.02*S.u.zap*(b.g?goldM():1));p.z=1}}
+    if(S.u.zap){earn(ballVal()*cur.tm*pMult()*fz()*.02*S.u.zap*(b.g?goldM():1)*b.m);p.z=1}}
 }
 function step(h){
   for(let k=balls.length-1;k>=0;k--){const b=balls[k];
@@ -269,14 +320,15 @@ function step(h){
 }
 function score(b){
   const n=cur.bk.length,i=Math.min(n-1,Math.max(0,Math.floor(b.x/(W/n))));
-  const base=cur.bk[i],m=base*bkB(),v=ballVal()*m*cur.tm*pMult()*(b.g?goldM():1);
+  const base=cur.bk[i],m=base*bkB(),v=ballVal()*m*cur.tm*pMult()*fz()*(b.g?goldM():1)*b.m;
+  if(b.g)S.gold++;
   earn(v);if(v>S.best)S.best=v;bp[i]=1;
   const mx=Math.max(...cur.bk),cx=(i+.5)*W/n;
   if(balls.length<40||base>=mx||b.g)floats.push({x:Math.min(W-44,Math.max(44,cx)),y:BY-8,t:0,s:'+'+money(v),c:b.g?'#ffd23f':'#fff',z:base>=mx?20:base>=2?15:12});
   if(floats.length>45)floats.shift();
   const rank=Math.log(base/Math.min(...cur.bk))/Math.log(mx/Math.min(...cur.bk));
   burst(cx,BY,Math.round(2+rank*12+(b.g?8:0)),b.g?48:(220+rank*185)%360);
-  if(base>=mx){shake=Math.max(shake,7);fanfare()}else ding(rank,b.g);
+  if(base>=mx){shake=Math.max(shake,7);fanfare();achv('edge')}else ding(rank,b.g);
 }
 function burst(x,y,n,hue,up=1){for(let i=0;i<n&&parts.length<500;i++){const a=-Math.PI/2+(Math.random()-.5)*2.2*up;const s=120+Math.random()*260;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:1,h:hue+(Math.random()-.5)*30,r:2+Math.random()*3})}}
 function confetti(){for(let i=0;i<140;i++)parts.push({x:Math.random()*W,y:-10-Math.random()*80,vx:(Math.random()-.5)*120,vy:80+Math.random()*200,l:2.2,h:Math.random()*360,r:3+Math.random()*3})}
@@ -302,6 +354,10 @@ function draw(){
       c.fillStyle=`hsl(${(h+50)%360} 90% ${55+p.f*25}%)`;c.beginPath();c.arc(p.x,p.y,p.r*k,0,7);c.fill();
       c.fillStyle=`hsl(${h} 60% 18%)`;c.beginPath();c.arc(p.x,p.y,p.r*.55*k,0,7);c.fill();
       c.fillStyle='rgba(255,255,255,.35)';c.beginPath();c.arc(p.x-p.r*.35,p.y-p.r*.4,p.r*.25,0,7);c.fill();
+    }else if(p.k){const col=p.k==='s'?'#2de2c2':'#ffd23f';
+      c.fillStyle=col+'40';c.beginPath();c.arc(p.x,p.y,p.r+4+6*p.f,0,7);c.fill();
+      c.fillStyle=p.f>0?'#fff':col;c.beginPath();c.arc(p.x,p.y,p.r,0,7);c.fill();
+      c.fillStyle='#1d0b33';c.beginPath();c.arc(p.x,p.y,p.r*.4,0,7);c.fill();
     }else{
       if(p.f>0){c.fillStyle=p.z?`rgba(255,215,90,${p.f*.55})`:`hsla(${h},90%,75%,${p.f*.5})`;c.beginPath();c.arc(p.x,p.y,p.r+7*p.f,0,7);c.fill()}
       c.fillStyle=p.f>0?'#fff':`hsl(${h} 60% 84%)`;c.beginPath();c.arc(p.x,p.y,p.r,0,7);c.fill();
@@ -316,7 +372,7 @@ function draw(){
   for(const bl of balls){
     if(bl.g){c.strokeStyle='rgba(255,210,63,.35)';c.lineWidth=5;c.lineCap='round';c.beginPath();for(let i=0;i<bl.tr.length;i+=2)i?c.lineTo(bl.tr[i],bl.tr[i+1]):c.moveTo(bl.tr[i],bl.tr[i+1]);c.stroke();
       c.fillStyle='rgba(255,210,63,.25)';c.beginPath();c.arc(bl.x,bl.y,bl.r+6,0,7);c.fill()}
-    c.fillStyle=bl.g?'#ffd23f':'#ff6f91';c.beginPath();c.arc(bl.x,bl.y,bl.r,0,7);c.fill();
+    c.fillStyle=bl.g?'#ffd23f':bl.m>1?'#ffa94d':'#ff6f91';c.beginPath();c.arc(bl.x,bl.y,bl.r,0,7);c.fill();
     c.fillStyle='rgba(255,255,255,.7)';c.beginPath();c.arc(bl.x-2.3,bl.y-2.5,2.4,0,7);c.fill();
   }
   for(const p of parts){c.globalAlpha=Math.min(1,p.l);c.fillStyle=`hsl(${p.h} 95% 65%)`;c.fillRect(p.x-p.r/2,p.y-p.r/2,p.r,p.r)}
@@ -347,9 +403,9 @@ function checkGoal(){const i=S.track;if(S.done[i]||S.tEarn[i]<TR[i].goal)return;
   else modal('You beat every track!','Prestige to earn stars and come back stronger.');
   confetti();fanfare();renderTracks();save()}
 function buyN(list,u,lvls,cur,pay){let n=0;while(lvls[u.id]<u.max&&cur()>=cost(u,lvls[u.id])){pay(cost(u,lvls[u.id]));lvls[u.id]++;n++;if(!S.buyMax||n>=500)break}return n}
-function buyUp(u){if(buyN(UP,u,S.u,()=>S.money,c=>S.money-=c)){tone(700,.08,'triangle',.06);tone(1050,.1,'triangle',.05,.05);ui()}}
+function buyUp(u){if(buyN(UP,u,S.u,()=>S.money,c=>S.money-=c)){if(u.id==='mpeg'||u.id==='split')markPegs();tone(700,.08,'triangle',.06);tone(1050,.1,'triangle',.05,.05);ui()}}
 function buyPu(u){if(S.p[u.id]>=u.max||S.stars<cost(u,S.p[u.id]))return;S.stars-=cost(u,S.p[u.id]);S.p[u.id]++;tone(880,.15,'triangle',.08);tone(1320,.2,'triangle',.06,.06);renderUps();ui();save()}
-function autobuy(){let best=null,bc=Infinity;for(const u of UP){if(S.u[u.id]>=u.max)continue;const c=cost(u,S.u[u.id]);if(c<bc){bc=c;best=u}}if(best&&S.money>=bc){S.money-=bc;S.u[best.id]++}}
+function autobuy(){let best=null,bc=Infinity;for(const u of UP){if(S.u[u.id]>=u.max)continue;const c=cost(u,S.u[u.id]);if(c<bc){bc=c;best=u}}if(best&&S.money>=bc){S.money-=bc;S.u[best.id]++;if(best.id==='mpeg'||best.id==='split')markPegs()}}
 function prestige(){const g=starGain();if(g<1)return;S.stars+=g;S.starsTotal+=g;S.prestiges++;
   S.money=startM(S.p.start);S.run=0;S.u=def().u;S.tEarn=def().tEarn;S.track=0;S.ema=0;
   if(!S.p.keep){S.unl=1;S.done=def().done}
@@ -405,22 +461,27 @@ function ui(){
   const at=$('autoTg');at.hidden=!S.p.auto;at.textContent='Auto-buy: '+(S.autoOn?'on':'off');
   $('dUp').classList.toggle('on',UP.some(u=>S.u[u.id]<u.max&&S.money>=cost(u,S.u[u.id])));
   $('dPr').classList.toggle('on',g>=1||PU.some(u=>S.p[u.id]<u.max&&S.stars>=cost(u,S.p[u.id])));
-  $('snd').innerHTML=S.sound?ICON_ON:ICON_OFF;
+  $('snd').innerHTML=S.sound?ICON_ON:ICON_OFF;frzUi();
 }
 function confirmBtn(b,fn,label){if(b.dataset.c){delete b.dataset.c;b.textContent=label;fn();return}b.dataset.c=1;b.textContent='Sure? Tap again';setTimeout(()=>{if(b.dataset.c){delete b.dataset.c;b.textContent=label;ui()}},3000)}
 $('pbtn').addEventListener('click',()=>{audio();confirmBtn($('pbtn'),prestige,'Prestige')});
-$('rst').addEventListener('click',()=>confirmBtn($('rst'),()=>{S=def();loadTrack(0);renderTracks();renderUps();save();$('saveMsg').textContent='Progress deleted.';showTab('play')},'Delete progress'));
+$('rst').addEventListener('click',()=>confirmBtn($('rst'),()=>{S=def();loadTrack(0);renderTracks();renderUps();renderAch();save();$('saveMsg').textContent='Progress deleted.';showTab('play')},'Delete progress'));
 const enc=()=>btoa(unescape(encodeURIComponent(JSON.stringify(S))));
 $('exp').addEventListener('click',()=>{save();$('saveTx').value=enc();$('saveMsg').textContent='Your code is in the box.'});
 $('cpy').addEventListener('click',()=>{save();const t=enc();$('saveTx').value=t;navigator.clipboard.writeText(t).then(()=>$('saveMsg').textContent='Copied!',()=>$('saveMsg').textContent='Select and copy the code from the box.')});
-$('imp').addEventListener('click',()=>{try{merge(JSON.parse(decodeURIComponent(escape(atob($('saveTx').value.trim())))));loadTrack(S.track);renderTracks();renderUps();save();$('saveMsg').textContent='Progress loaded!'}catch(e){$('saveMsg').textContent='That code is not valid.'}});
+$('imp').addEventListener('click',()=>{try{merge(JSON.parse(decodeURIComponent(escape(atob($('saveTx').value.trim())))));loadTrack(S.track);renderTracks();renderUps();renderAch();save();$('saveMsg').textContent='Progress loaded!'}catch(e){$('saveMsg').textContent='That code is not valid.'}});
 $('snd').addEventListener('click',()=>{audio();S.sound=S.sound?0:1;ui();save()});
+$('frz').addEventListener('click',()=>{audio();const n=Date.now();if(n<S.frzCd)return;S.frz=n+60000;S.frzCd=n+300000;achv('frenzy');confetti();fanfare();ui();save()});
+function frzUi(){const n=Date.now(),b=$('frz');$('board').classList.toggle('fz',n<S.frz);
+  if(n<S.frz){b.className='frz on';b.textContent=`FRENZY! ×2 earnings · ${Math.ceil((S.frz-n)/1000)}s`}
+  else if(n<S.frzCd){const t=Math.ceil((S.frzCd-n)/1000);b.className='frz cd';b.textContent=`Frenzy ready in ${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`}
+  else{b.className='frz';b.textContent='Activate Frenzy: ×2 earnings for 60s'}}
 function modal(t,p){$('mt').textContent=t;$('mp').textContent=p;$('modal').hidden=false;$('mok').focus()}
 $('mok').addEventListener('click',()=>{$('modal').hidden=true});
 
 let lastTap=0,tapped=false;
 cv.addEventListener('pointerdown',e=>{audio();const now=performance.now();if(now-lastTap<70)return;lastTap=now;
-  const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,[a,b]=cur.drop;spawn(Math.min(b,Math.max(a,x)));
+  const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,[a,b]=cur.drop;spawn(Math.min(b,Math.max(a,x)));S.taps++;
   if(!tapped){tapped=true;$('hint').style.opacity=0}});
 
 function dur(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h}h ${m}m`:`${m}m`}
@@ -436,7 +497,7 @@ function loop(t){
   acc+=dt;const iv=ivl();let gd=0;while(acc>=iv&&gd<30){acc-=iv;gd++;for(let k=0;k<=S.u.multi;k++)spawn()}if(gd>=30)acc=0;
   const n=Math.ceil(dt*240);for(let i=0;i<n;i++)step(dt/n);
   fx(dt);pb=Math.min(4,pb+.6);db=Math.min(6,db+.35);
-  secT+=dt;if(secT>=1){const r=secAcc/secT;S.ema=S.ema?S.ema*.8+r*.2:r;secAcc=0;secT=0}
+  secT+=dt;if(secT>=1){const r=secAcc/secT;S.ema=S.ema?S.ema*.8+r*.2:r;secAcc=0;secT=0;checkAch()}
   if(S.p.auto&&S.autoOn&&(autoT+=dt)>.4){autoT=0;autobuy()}
   if((uiT+=dt)>.2){uiT=0;ui()}
   if((saveT+=dt)>5){saveT=0;save()}
@@ -448,7 +509,7 @@ window.addEventListener('pagehide',save);
 
 load();
 const gone=(Date.now()-S.last)/1000;
-loadTrack(S.track);renderTracks();renderUps();size();ui();
+loadTrack(S.track);renderTracks();renderUps();renderAch();size();ui();
 if(S.life>200){tapped=true;$('hint').style.opacity=0}
 if(gone>60&&S.ema>0){const g=away(gone,offE());if(g>0)modal('Welcome back!',`While you were away (${dur(Math.min(gone,28800))}) your balls earned ${money(g)} at ${Math.round(offE()*100)}% efficiency.`)}
 requestAnimationFrame(loop);
