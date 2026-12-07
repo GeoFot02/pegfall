@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="el"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pegfall</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@500;700&family=Commissioner:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: arcade game show, loud board, tidy controls
+   IDEA: a Plinko cabinet seen through a fixed camera
+   PICTURE: the live board itself, top of the Play tab
+   COLOUR and TYPE: grape housing, coral accent, gold money; Comfortaa + Commissioner (both with Greek)
+   LAYOUT: sticky money bar, three tabs, one panel at a time */
+:root{color-scheme:dark;--bg:#1d0b33;--card:#311753;--card2:#3d1f66;--line:#4b2a78;--ink:#f6eefe;--mut:#bfa9dc;--acc:#ff4f79;--gold:#ffd23f;--teal:#2de2c2}
+*{box-sizing:border-box;min-width:0}
+html{background:#1d0b33}
+body{margin:0;min-height:100vh;background:radial-gradient(120% 70% at 50% 0%,#3a1670 0%,var(--bg) 65%) fixed;color:var(--ink);font:16px/1.5 Commissioner,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,.num{font-family:Comfortaa,Commissioner,sans-serif;font-weight:700}
+h2{font-size:28px;line-height:1.1;margin:0}h3{font-size:17px;margin:0}
+button{font:inherit;color:inherit;cursor:pointer;border:0;min-height:44px;border-radius:12px;background:var(--card2)}
+button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+button:disabled{cursor:default}
+.mut{color:var(--mut);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.top{position:sticky;top:0;z-index:5;background:rgba(29,11,51,.93);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.bar{max-width:980px;margin:auto;display:flex;align-items:center;gap:12px;padding:10px max(3vw,12px)}
+.brand{font-size:24px;margin:0;color:var(--acc)}
+.money{margin-inline-start:auto;text-align:end;line-height:1.15}
+.money b{display:inline-block;font-size:clamp(22px,5vw,32px);color:var(--gold);transition:transform .12s}
+.money b.pop{transform:scale(1.07)}
+.money span{display:block;font-size:13px;color:var(--mut)}
+.ic{width:44px;display:grid;place-items:center}
+nav{max-width:980px;margin:auto;display:flex;gap:6px;padding:0 max(3vw,12px) 10px}
+nav button{flex:1;font-weight:600;position:relative;background:var(--card)}
+nav button[aria-selected=true]{background:var(--acc);color:#fff}
+nav .dot{position:absolute;top:7px;right:9px;width:9px;height:9px;border-radius:50%;background:var(--gold);display:none}
+nav .dot.on{display:block}
+</style>
+<header class="top">
+  <div class="bar">
+    <h1 class="brand">Pegfall</h1>
+    <div class="money"><b id="money" class="num">$0</b><span id="rate">$0 / δευτ.</span></div>
+    <button class="ic" id="snd" aria-label="Ήχος on/off"></button>
+  </div>
+  <nav role="tablist">
+    <button role="tab" data-t="play" aria-selected="true">Παιχνίδι</button>
+    <button role="tab" data-t="up" aria-selected="false">Αναβαθμίσεις<i class="dot" id="dUp"></i></button>
+    <button role="tab" data-t="pr" aria-selected="false">Prestige<i class="dot" id="dPr"></i></button>
+  </nav>
+</header>
+
+<style>
+main{max-width:980px;margin:auto;padding:14px max(3vw,12px) 40px}
+.tracks{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px;scrollbar-width:thin}
+.tk{flex:none;min-width:118px;padding:8px 12px 12px;text-align:start;background:var(--card);position:relative;overflow:hidden;border:2px solid transparent}
+.tk b{display:block;font-size:14px}.tk span{font-size:12px;color:var(--mut)}
+.tk[aria-pressed=true]{border-color:var(--acc)}
+.tk:disabled{opacity:.45}
+.tk i{position:absolute;left:0;bottom:0;height:4px;width:var(--p,0%);background:var(--teal)}
+.board{position:relative;width:min(100%,520px);width:min(100%,520px,calc((100dvh - 250px)*.75));min-width:min(100%,300px);aspect-ratio:3/4;margin:0 auto;border-radius:18px;overflow:hidden;box-shadow:0 0 0 3px #4b2a78,0 18px 40px rgba(0,0,0,.45);touch-action:manipulation}
+.board canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:pointer}
+.hint{position:absolute;left:50%;top:58px;transform:translateX(-50%);background:rgba(0,0,0,.55);padding:6px 12px;border-radius:99px;font-size:13px;white-space:nowrap;pointer-events:none;transition:opacity .6s}
+.goal{max-width:520px;margin:12px auto 0}
+.gl{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:var(--mut)}
+.gl .num{color:var(--ink);white-space:nowrap}
+.meter{height:10px;border-radius:99px;background:var(--card);overflow:hidden;margin-top:4px}
+.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--teal),var(--gold));transition:width .2s}
+.stats{max-width:520px;margin:12px auto 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stats div{background:var(--card);border-radius:12px;padding:8px 10px}
+.stats span{display:block;font-size:12px;color:var(--mut)}.stats b{font-size:15px;white-space:nowrap}
+@media(max-width:520px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<main>
+<section id="p-play">
+  <div class="tracks" id="tracks"></div>
+  <div class="board" id="board"><canvas id="cv"></canvas><div class="hint" id="hint">Πάτα πάνω στην πίστα για να ρίξεις μπίλια</div></div>
+  <div class="goal"><div class="gl"><span id="gname"></span><span id="gtxt" class="num"></span></div><div class="meter"><i id="gbar"></i></div></div>
+  <div class="stats">
+    <div><span>Αξία μπίλιας</span><b id="sVal" class="num"></b></div>
+    <div><span>Ρίψη κάθε</span><b id="sIv" class="num"></b></div>
+    <div><span>Στην πίστα</span><b id="sBalls" class="num"></b></div>
+    <div><span>Καλύτερη μπίλια</span><b id="sBest" class="num"></b></div>
+  </div>
+</section>
+
+<style>
+.ph{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.seg{display:flex;gap:4px;background:var(--card);padding:4px;border-radius:14px}
+.seg button{min-width:64px;background:transparent;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px}
+.up{display:flex;gap:12px;align-items:center;background:var(--card);border-radius:16px;padding:12px 12px 12px 16px}
+.up .ut{flex:1}
+.up h3 small{font-family:Commissioner,sans-serif;font-weight:600;font-size:12px;color:var(--teal);margin-inline-start:6px}
+.up p{margin:2px 0 0;font-size:14px;color:var(--mut)}
+.up .ef{color:var(--ink);font-size:13px}
+.buy{flex:none;width:118px;padding:6px 8px;background:var(--acc);color:#fff;line-height:1.2}
+.buy span{display:block;font-size:12px;opacity:.9}.buy b{font-size:15px;white-space:nowrap}
+.buy.no{background:#4a2e6e;color:#a58fc4}
+.buy.max{background:#2b4f4a;color:var(--teal)}
+</style>
+<section id="p-up" hidden>
+  <div class="ph"><h2>Αναβαθμίσεις</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button id="autoTg" hidden></button>
+      <div class="seg"><button data-bm="0" aria-pressed="true">×1</button><button data-bm="1" aria-pressed="false">Max</button></div>
+    </div>
+  </div>
+  <div id="ups" class="list"></div>
+</section>
+
+<style>
+.pc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.pc div{background:var(--card);border-radius:14px;padding:10px 14px}
+.pc span{display:block;font-size:13px;color:var(--mut)}.pc b{font-size:clamp(20px,4vw,28px);color:var(--gold);white-space:nowrap}
+.big{width:100%;min-height:56px;font-size:18px;font-weight:800;background:var(--acc);color:#fff}
+.big:disabled{background:#4a2e6e;color:#a58fc4}
+.sec{margin:26px 0 10px}
+.set{display:flex;gap:8px;flex-wrap:wrap}
+.set button{padding:0 16px}
+textarea{width:100%;min-height:80px;margin-top:8px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px;font:13px/1.4 ui-monospace,monospace}
+.danger{background:#5a1830}
+@media(max-width:520px){.pc{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="p-pr" hidden>
+  <h2>Prestige</h2>
+  <p class="mut">Ξεκινάς από την αρχή (χρήματα, αναβαθμίσεις, πίστες) και παίρνεις αστέρια. Κάθε αστέρι που κρατάς δίνει +10% σε όλα τα κέρδη. Μπορείς και να τα ξοδέψεις στο κατάστημα για μόνιμα μπόνους.</p>
+  <div class="pc">
+    <div><span>Αστέρια</span><b id="stars" class="num">0</b></div>
+    <div><span>Θα πάρεις τώρα</span><b id="sgain" class="num">0</b></div>
+    <div><span>Μπόνους κερδών</span><b id="pmul" class="num">×1</b></div>
+  </div>
+  <button id="pbtn" class="big">Prestige</button>
+  <p id="pnote" class="mut"></p>
+  <h3 class="sec">Κατάστημα αστεριών</h3>
+  <div id="pups" class="list"></div>
+  <h3 class="sec">Αποθήκευση</h3>
+  <p class="mut">Το παιχνίδι αποθηκεύεται αυτόματα σε αυτόν τον browser. Για μεταφορά σε άλλη συσκευή, αντέγραψε τον κωδικό και επικόλλησέ τον εκεί.</p>
+  <div class="set"><button id="exp">Εμφάνιση κωδικού</button><button id="cpy">Αντιγραφή</button><button id="imp">Φόρτωση κωδικού</button><button id="rst" class="danger">Διαγραφή προόδου</button></div>
+  <textarea id="saveTx" placeholder="Επικόλλησε εδώ τον κωδικό αποθήκευσης…" aria-label="Κωδικός αποθήκευσης"></textarea>
+  <p id="saveMsg" class="mut"></p>
+</section>
+</main>
+
+<style>
+.modal{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(10,3,20,.7);padding:20px}
+.modal[hidden]{display:none}
+.mbox{max-width:380px;width:100%;background:var(--card);border:2px solid var(--acc);border-radius:20px;padding:24px;text-align:center;animation:pop .35s cubic-bezier(.2,1.6,.4,1)}
+.mbox h3{font-size:22px;color:var(--gold);margin-bottom:8px}
+.mbox p{margin:0 0 18px;color:var(--mut)}
+.mbox button{background:var(--acc);color:#fff;font-weight:800;padding:0 28px}
+@keyframes pop{from{transform:scale(.7);opacity:0}}
+</style>
+<div id="modal" class="modal" hidden><div class="mbox" role="dialog" aria-modal="true"><h3 id="mt"></h3><p id="mp"></p><button id="mok">Τέλεια!</button></div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const W=480,H=640,BY=598,CAP=320,KEY='pegfall-save-v1';
+let REST=.15,FR=.9,NUDGE=20,VMAX=420,WZ=40,WK=120;
+const SUF=['K','M','B','T','Qa','Qi','Sx','Sp','Oc','No','Dc','Ud','Dd','Td'];
+function fmt(n){
+  if(!isFinite(n))return '∞';
+  if(n<1000)return n<100&&n%1?String(+n.toFixed(n<10?2:1)):String(Math.floor(n));
+  let e=Math.floor(Math.log10(n)/3),v=n/Math.pow(10,e*3);
+  if(v>=999.5){v/=1000;e++}
+  if(e>SUF.length)return n.toExponential(2).replace('e+','e');
+  return (v<10?v.toFixed(2):v<100?v.toFixed(1):v.toFixed(0))+SUF[e-1];
+}
+const money=n=>'$'+fmt(n);
+const mfmt=m=>m>=1000?fmt(m):m>=10?String(Math.round(m)):String(+m.toFixed(1));
+function rng(s){return()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* ---------- Tracks ---------- */
+const TR=[
+ {n:'Κλασική',tm:1,goal:1e4,hue:265,drop:[200,280],bk:[8,3,1.2,.5,.2,.5,1.2,3,8],
+  build(){const P=[];for(let i=0;i<12;i++){const n=i+3;for(let j=0;j<n;j++)P.push({x:W/2+(j-(n-1)/2)*36,y:112+i*40,r:5})}return P}},
+ {n:'Ζιγκ-ζαγκ',tm:12,goal:2e6,hue:185,drop:[170,310],bk:[5,2,1,.5,.3,.3,.5,1,2,5],
+  build(){const P=[];for(let i=0;i<11;i++){const o=i%2?48:24,c=i%2?9:10;for(let j=0;j<c;j++)P.push({x:o+j*48,y:104+i*44,r:5})}return P}},
+ {n:'Προφυλακτήρες',tm:150,goal:5e8,hue:330,drop:[190,290],bk:[15,5,2,.5,.2,.5,2,5,15],
+  build(){const P=[];for(let i=0;i<8;i++){const o=i%2?60:30,c=i%2?7:8;for(let j=0;j<c;j++)P.push({x:o+j*60,y:120+i*58,r:6})}
+   [[120,236],[360,236],[240,352],[90,468],[390,468]].forEach(([x,y])=>P.push({x,y,r:17,kick:160,bump:1}));return P}},
+ {n:'Εκκρεμές',tm:2000,goal:2e11,hue:28,drop:[180,300],bk:[20,6,2,1,.5,.2,.5,1,2,6,20],
+  build(){const P=[];for(let i=0;i<10;i++){const mv=i%2===1,o=mv?44:22,c=mv?10:11;for(let j=0;j<c;j++)P.push({x:o+j*44,y:108+i*46,r:5,amp:mv?20:0,sp:1.3+i*.07,ph:i})}return P}},
+ {n:'Χάος',tm:3e4,goal:1e14,hue:210,drop:[170,310],bk:[50,12,4,2,1,.5,.2,.5,1,2,4,12,50],
+  build(){const r=rng(7),P=[];[[110,200],[370,200],[240,330],[120,440],[360,440],[240,520]].forEach(([x,y])=>P.push({x,y,r:16,kick:200,bump:1}));
+   let k=0;while(P.length<96&&k<6000){k++;const x=16+r()*448,y=96+r()*460;if(P.every(p=>Math.hypot(p.x-x,p.y-y)>p.r+26))P.push({x,y,r:5,amp:r()<.15?14:0,sp:1+r(),ph:r()*6})}return P}}
+];
+
+/* ---------- State ---------- */
+const def=()=>({money:0,run:0,life:0,best:0,stars:0,starsTotal:0,prestiges:0,track:0,unl:1,tEarn:[0,0,0,0,0],done:[0,0,0,0,0],
+  u:{val:0,rate:0,multi:0,bucket:0,gold:0,zap:0},p:{all:0,start:0,off:0,goldp:0,auto:0,keep:0},ema:0,last:Date.now(),sound:1,buyMax:0,autoOn:1});
+let S=def();
+function merge(d){const D=def();S=Object.assign(D,d);S.u=Object.assign(def().u,d.u||{});S.p=Object.assign(def().p,d.p||{});
+  ['tEarn','done'].forEach(k=>{const a=def()[k];(d[k]||[]).forEach((v,i)=>{if(i<a.length)a[i]=+v||0});S[k]=a});
+  S.track=Math.min(S.track,S.unl-1)}
+function save(){S.last=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function load(){try{const t=localStorage.getItem(KEY);if(t)merge(JSON.parse(t))}catch(e){}}
+
+const ballVal=(l=S.u.val)=>(1+l)*Math.pow(1.08,l);
+const ivl=(l=S.u.rate)=>Math.max(.06,1.6*Math.pow(.89,l));
+const gCh=(l=S.u.gold)=>.01+.015*l;
+const bkB=(l=S.u.bucket)=>1+.2*l;
+const goldM=(l=S.p.goldp)=>10+5*l;
+const pMult=()=>(1+.1*S.stars)*Math.pow(2,S.p.all);
+const offE=(l=S.p.off)=>Math.min(.95,.2+.15*l);
+const startM=l=>l?100*Math.pow(8,l-1):0;
+const starGain=()=>Math.floor(Math.sqrt(S.run/1e5));
+
+const UP=[
+ {id:'val',n:'Βαρύτερες μπίλιες',d:'Κάθε μπίλια αξίζει περισσότερα',b:10,g:1.32,max:1e9,ef:l=>money(ballVal(l))},
+ {id:'rate',n:'Γρηγορότερη ρίψη',d:'Οι μπίλιες πέφτουν πιο συχνά',b:15,g:1.55,max:35,ef:l=>ivl(l).toFixed(2)+' δευτ.'},
+ {id:'multi',n:'Πολλαπλή ρίψη',d:'Περισσότερες μπίλιες σε κάθε ρίψη',b:2000,g:25,max:4,ef:l=>(l+1)+(l?' μπίλιες':' μπίλια')},
+ {id:'bucket',n:'Ενισχυμένα κουτιά',d:'+20% σε όλους τους πολλαπλασιαστές',b:120,g:1.9,max:1e9,ef:l=>'×'+bkB(l).toFixed(1)},
+ {id:'gold',n:'Χρυσές μπίλιες',d:'Πιθανότητα για χρυσή μπίλια με πολύ μεγαλύτερη αξία',b:250,g:2.3,max:20,ef:l=>Math.round(gCh(l)*100)+'%'},
+ {id:'zap',n:'Ηλεκτρικά καρφιά',d:'Κάθε χτύπημα σε καρφί δίνει χρήματα',b:400,g:2.1,max:1e9,ef:l=>(l*2)+'% της αξίας ανά χτύπημα'}
+];
+const PU=[
+ {id:'all',n:'Αστρική δύναμη',d:'Διπλασιάζει όλα τα κέρδη',b:5,g:3,max:1e9,ef:l=>'×'+fmt(Math.pow(2,l))},
+ {id:'start',n:'Πρώτη ώθηση',d:'Ξεκινάς κάθε γύρο με χρήματα',b:2,g:2.5,max:10,ef:l=>money(startM(l))},
+ {id:'off',n:'Νυχτερινή βάρδια',d:'Μεγαλύτερα κέρδη όσο λείπεις',b:3,g:2,max:5,ef:l=>Math.round(offE(l)*100)+'%'},
+ {id:'goldp',n:'Καθαρός χρυσός',d:'Οι χρυσές μπίλιες αξίζουν περισσότερο',b:4,g:2.2,max:15,ef:l=>'×'+goldM(l)},
+ {id:'auto',n:'Αυτόματος αγοραστής',d:'Αγοράζει μόνος του τη φθηνότερη αναβάθμιση',b:8,g:1,max:1,ef:l=>l?'Ενεργός':'Όχι'},
+ {id:'keep',n:'Χάρτης πιστών',d:'Κρατάς τις ξεκλειδωμένες πίστες μετά το prestige',b:20,g:1,max:1,ef:l=>l?'Ναι':'Όχι'}
+];
+const cost=(u,l)=>Math.ceil(u.b*Math.pow(u.g,l));
+
+/* ---------- Board ---------- */
+const cv=$('cv'),ctx=cv.getContext('2d');
+let cur,peg=[],movers=[],grid=new Map(),bp=[];
+const balls=[],parts=[],floats=[];
+let shake=0,time=0;
+function loadTrack(i){
+  cur=TR[i];let P=cur.build();const bs=P.filter(p=>p.bump);
+  P=P.filter(p=>p.x-p.r>=15&&W-p.x-p.r>=15).filter(p=>p.bump||bs.every(b=>Math.hypot(b.x-p.x,b.y-p.y)>b.r+p.r+14));
+  P.forEach(p=>{p.f=0;p.bx=p.x});peg=P;movers=P.filter(p=>p.amp);grid=new Map();
+  P.filter(p=>!p.amp).forEach(p=>{const k=Math.floor(p.x/40)*1000+Math.floor(p.y/40);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(p)});
+  bp=cur.bk.map(()=>0);balls.length=0;parts.length=0;floats.length=0;
+}
+function spawn(x){
+  if(balls.length>=CAP)return;
+  const [a,b]=cur.drop;
+  balls.push({x:x??a+Math.random()*(b-a),y:30,vx:(Math.random()-.5)*30,vy:0,r:7,g:Math.random()<gCh(),tr:[],age:0});
+}
+function hit(b,p){
+  const dx=b.x-p.x,dy=b.y-p.y,rr=b.r+p.r,d2=dx*dx+dy*dy;
+  if(d2>=rr*rr||d2<1e-6)return;
+  const d=Math.sqrt(d2),nx=dx/d,ny=dy/d;b.x=p.x+nx*rr;b.y=p.y+ny*rr;
+  const vn=b.vx*nx+b.vy*ny;
+  if(vn<0){const tx=-ny,ty=nx,vt=b.vx*tx+b.vy*ty,vo=-vn*REST;b.vx=nx*vo+tx*vt*FR;b.vy=ny*vo+ty*vt*FR}
+  if(p.kick){b.vx+=nx*p.kick;b.vy+=ny*p.kick*(ny<0?1:.4)}
+  if(Math.abs(nx)<.2)b.vx+=(Math.random()-.5)*NUDGE;
+  if(vn<-60){p.f=1;ping(p);if(p.bump){shake=Math.max(shake,2);boing()}
+    if(S.u.zap){earn(ballVal()*cur.tm*pMult()*.02*S.u.zap*(b.g?goldM():1));p.z=1}}
+}
+function step(h){
+  for(let k=balls.length-1;k>=0;k--){const b=balls[k];
+    b.vy+=900*h;b.x+=b.vx*h;b.y+=b.vy*h;
+    if(b.x<WZ)b.vx+=(WZ-b.x)*WK*h;else if(b.x>W-WZ)b.vx-=(b.x-W+WZ)*WK*h;
+    if(b.x<b.r){b.x=b.r;b.vx=Math.abs(b.vx)*.5}else if(b.x>W-b.r){b.x=W-b.r;b.vx=-Math.abs(b.vx)*.5}
+    const cx=Math.floor(b.x/40),cy=Math.floor(b.y/40);
+    for(let ix=cx-1;ix<=cx+1;ix++)for(let iy=cy-1;iy<=cy+1;iy++){const c=grid.get(ix*1000+iy);if(c)for(const p of c)hit(b,p)}
+    for(const p of movers)hit(b,p);
+    const sp=Math.hypot(b.vx,b.vy);if(sp>VMAX){b.vx*=VMAX/sp;b.vy*=VMAX/sp}
+    b.age+=h;if(b.age>4&&sp<40){b.vx+=(b.x<W/2?1:-1)*80;b.vy-=40}if(b.age>12)b.y=BY+1;
+    if(b.y>BY){score(b);balls.splice(k,1)}
+  }
+}
+function score(b){
+  const n=cur.bk.length,i=Math.min(n-1,Math.max(0,Math.floor(b.x/(W/n))));
+  const base=cur.bk[i],m=base*bkB(),v=ballVal()*m*cur.tm*pMult()*(b.g?goldM():1);
+  earn(v);if(v>S.best)S.best=v;bp[i]=1;
+  const mx=Math.max(...cur.bk),cx=(i+.5)*W/n;
+  if(balls.length<40||base>=mx||b.g)floats.push({x:Math.min(W-44,Math.max(44,cx)),y:BY-8,t:0,s:'+'+money(v),c:b.g?'#ffd23f':'#fff',z:base>=mx?20:base>=2?15:12});
+  if(floats.length>45)floats.shift();
+  const rank=Math.log(base/Math.min(...cur.bk))/Math.log(mx/Math.min(...cur.bk));
+  burst(cx,BY,Math.round(2+rank*12+(b.g?8:0)),b.g?48:(220+rank*185)%360);
+  if(base>=mx){shake=Math.max(shake,7);fanfare()}else ding(rank,b.g);
+}
+function burst(x,y,n,hue,up=1){for(let i=0;i<n&&parts.length<500;i++){const a=-Math.PI/2+(Math.random()-.5)*2.2*up;const s=120+Math.random()*260;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:1,h:hue+(Math.random()-.5)*30,r:2+Math.random()*3})}}
+function confetti(){for(let i=0;i<140;i++)parts.push({x:Math.random()*W,y:-10-Math.random()*80,vx:(Math.random()-.5)*120,vy:80+Math.random()*200,l:2.2,h:Math.random()*360,r:3+Math.random()*3})}
+function fx(dt){
+  for(const p of peg)if(p.f>0){p.f=Math.max(0,p.f-dt*4);if(!p.f)p.z=0}
+  for(let i=0;i<bp.length;i++)bp[i]=Math.max(0,bp[i]-dt*3);
+  for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.vy+=600*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt*1.4;if(p.l<=0)parts.splice(i,1)}
+  for(let i=floats.length-1;i>=0;i--){const f=floats[i];f.t+=dt;f.y-=45*dt;if(f.t>1.1)floats.splice(i,1)}
+  shake=Math.max(0,shake-dt*30);
+  for(const b of balls)if(b.g){b.tr.push(b.x,b.y);if(b.tr.length>12)b.tr.splice(0,2)}
+}
+function rr(c,x,y,w,h,r){c.beginPath();if(c.roundRect)c.roundRect(x,y,w,h,r);else c.rect(x,y,w,h)}
+function draw(){
+  const c=ctx,s=cv.width/W;c.setTransform(s,0,0,s,0,0);
+  c.save();if(shake>0)c.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  const h=cur.hue,g=c.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,`hsl(${h} 55% 17%)`);g.addColorStop(1,`hsl(${h} 60% 7%)`);c.fillStyle=g;c.fillRect(-12,-12,W+24,H+24);
+  const [a,b]=cur.drop;
+  c.fillStyle=`hsl(${h} 45% 28%)`;c.beginPath();c.moveTo(a-34,0);c.lineTo(b+34,0);c.lineTo(b,42);c.lineTo(a,42);c.closePath();c.fill();
+  c.strokeStyle=`hsl(${h} 80% 72% / .55)`;c.lineWidth=2;c.setLineDash([5,6]);c.beginPath();c.moveTo(a,45);c.lineTo(b,45);c.stroke();c.setLineDash([]);
+  for(const p of peg){
+    if(p.bump){const k=1+p.f*.18;
+      c.fillStyle=`hsl(${(h+50)%360} 90% ${55+p.f*25}%)`;c.beginPath();c.arc(p.x,p.y,p.r*k,0,7);c.fill();
+      c.fillStyle=`hsl(${h} 60% 18%)`;c.beginPath();c.arc(p.x,p.y,p.r*.55*k,0,7);c.fill();
+      c.fillStyle='rgba(255,255,255,.35)';c.beginPath();c.arc(p.x-p.r*.35,p.y-p.r*.4,p.r*.25,0,7);c.fill();
+    }else{
+      if(p.f>0){c.fillStyle=p.z?`rgba(255,215,90,${p.f*.55})`:`hsla(${h},90%,75%,${p.f*.5})`;c.beginPath();c.arc(p.x,p.y,p.r+7*p.f,0,7);c.fill()}
+      c.fillStyle=p.f>0?'#fff':`hsl(${h} 60% 84%)`;c.beginPath();c.arc(p.x,p.y,p.r,0,7);c.fill();
+    }
+  }
+  const n=cur.bk.length,bw=W/n,mx=Math.max(...cur.bk),mn=Math.min(...cur.bk),bb=bkB();
+  c.font=`700 ${n>11?12:14}px Comfortaa,sans-serif`;c.textAlign='center';c.textBaseline='middle';
+  for(let i=0;i<n;i++){const t=Math.log(cur.bk[i]/mn)/Math.log(mx/mn),hu=(220+t*185)%360,lift=bp[i]*7;
+    c.fillStyle=`hsl(${hu} 85% ${42+bp[i]*28}%)`;rr(c,i*bw+2,BY+4-lift,bw-4,H-BY-2,7);c.fill();
+    c.fillStyle='#fff';c.fillText('×'+mfmt(cur.bk[i]*bb),(i+.5)*bw,BY+22-lift)}
+  c.fillStyle=`hsl(${h} 50% 70%)`;for(let i=1;i<n;i++)c.fillRect(i*bw-1.5,BY-8,3,14);
+  for(const bl of balls){
+    if(bl.g){c.strokeStyle='rgba(255,210,63,.35)';c.lineWidth=5;c.lineCap='round';c.beginPath();for(let i=0;i<bl.tr.length;i+=2)i?c.lineTo(bl.tr[i],bl.tr[i+1]):c.moveTo(bl.tr[i],bl.tr[i+1]);c.stroke();
+      c.fillStyle='rgba(255,210,63,.25)';c.beginPath();c.arc(bl.x,bl.y,bl.r+6,0,7);c.fill()}
+    c.fillStyle=bl.g?'#ffd23f':'#ff6f91';c.beginPath();c.arc(bl.x,bl.y,bl.r,0,7);c.fill();
+    c.fillStyle='rgba(255,255,255,.7)';c.beginPath();c.arc(bl.x-2.3,bl.y-2.5,2.4,0,7);c.fill();
+  }
+  for(const p of parts){c.globalAlpha=Math.min(1,p.l);c.fillStyle=`hsl(${p.h} 95% 65%)`;c.fillRect(p.x-p.r/2,p.y-p.r/2,p.r,p.r)}
+  c.globalAlpha=1;
+  for(const f of floats){c.globalAlpha=Math.max(0,1-f.t/1.1);c.font=`700 ${f.z}px Comfortaa,sans-serif`;c.lineWidth=4;c.strokeStyle='rgba(0,0,0,.6)';c.strokeText(f.s,f.x,f.y);c.fillStyle=f.c;c.fillText(f.s,f.x,f.y)}
+  c.globalAlpha=1;c.restore();
+}
+function size(){const r=cv.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1);cv.width=Math.max(1,Math.round(r.width*d));cv.height=Math.max(1,Math.round(r.height*d))}
+const ro=new ResizeObserver(size);ro.observe($('board'));
+
+/* ---------- Sound ---------- */
+let ac=null,mg=null,pb=4,db=6;
+function audio(){if(ac)return;try{ac=new(window.AudioContext||window.webkitAudioContext)();mg=ac.createGain();mg.gain.value=.5;mg.connect(ac.destination)}catch(e){ac=null}}
+function tone(f,d,type,v,dl=0){if(!ac||!S.sound)return;const t=ac.currentTime+dl,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(mg);o.start(t);o.stop(t+d+.03)}
+function ping(p){if(pb<1)return;pb--;tone(900+p.y/H*900+Math.random()*60,.05,'sine',.035)}
+function boing(){if(pb<1)return;pb--;tone(260,.12,'square',.03);tone(390,.1,'sine',.04,.02)}
+const SC=[523,587,659,784,880,1047,1175,1319];
+function ding(rank,gold){if(db<1)return;db--;const f=SC[Math.min(7,Math.floor(rank*7.99))];tone(f,.25,'triangle',.08);if(gold)tone(f*2,.3,'sine',.05,.04)}
+function fanfare(){[0,.07,.14,.21].forEach((d,i)=>tone(SC[2+i*2>7?7:2+i*2],.35,'triangle',.1,d))}
+const ICON_ON='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>';
+const ICON_OFF='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
+
+/* ---------- Economy ---------- */
+let secAcc=0,secT=0;
+function earn(v,quiet){S.money+=v;S.run+=v;S.life+=v;S.tEarn[S.track]+=v;if(!quiet)secAcc+=v;checkGoal()}
+function checkGoal(){const i=S.track;if(S.done[i]||S.tEarn[i]<TR[i].goal)return;S.done[i]=1;
+  if(i<TR.length-1){S.unl=Math.max(S.unl,i+2);modal(`Η πίστα «${TR[i].n}» ολοκληρώθηκε!`,`Ξεκλείδωσες την πίστα «${TR[i+1].n}», με ×${fmt(TR[i+1].tm)} κέρδη. Διάλεξέ την από τις κάρτες πάνω από την πίστα.`)}
+  else modal('Τερμάτισες όλες τις πίστες!','Κάνε prestige για να πάρεις αστέρια και ξεκίνα πιο δυνατός.');
+  confetti();fanfare();renderTracks();save()}
+function buyN(list,u,lvls,cur,pay){let n=0;while(lvls[u.id]<u.max&&cur()>=cost(u,lvls[u.id])){pay(cost(u,lvls[u.id]));lvls[u.id]++;n++;if(!S.buyMax||n>=500)break}return n}
+function buyUp(u){if(buyN(UP,u,S.u,()=>S.money,c=>S.money-=c)){tone(700,.08,'triangle',.06);tone(1050,.1,'triangle',.05,.05);ui()}}
+function buyPu(u){if(S.p[u.id]>=u.max||S.stars<cost(u,S.p[u.id]))return;S.stars-=cost(u,S.p[u.id]);S.p[u.id]++;tone(880,.15,'triangle',.08);tone(1320,.2,'triangle',.06,.06);renderUps();ui();save()}
+function autobuy(){let best=null,bc=Infinity;for(const u of UP){if(S.u[u.id]>=u.max)continue;const c=cost(u,S.u[u.id]);if(c<bc){bc=c;best=u}}if(best&&S.money>=bc){S.money-=bc;S.u[best.id]++}}
+function prestige(){const g=starGain();if(g<1)return;S.stars+=g;S.starsTotal+=g;S.prestiges++;
+  S.money=startM(S.p.start);S.run=0;S.u=def().u;S.tEarn=def().tEarn;S.track=0;S.ema=0;
+  if(!S.p.keep){S.unl=1;S.done=def().done}
+  loadTrack(0);renderTracks();renderUps();save();confetti();fanfare();
+  modal(`+${fmt(g)} αστέρια!`,`Τώρα όλα τα κέρδη σου είναι ×${fmt(pMult())}. Καλή αρχή!`);showTab('play')}
+
+/* ---------- UI ---------- */
+let tab='play';
+function showTab(t){tab=t;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));
+  $('p-play').hidden=t!=='play';$('p-up').hidden=t!=='up';$('p-pr').hidden=t!=='pr';if(t==='play')requestAnimationFrame(size)}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{audio();showTab(b.dataset.t)}));
+
+function renderTracks(){$('tracks').innerHTML=TR.map((t,i)=>{const lock=i>=S.unl;
+  return `<button class="tk" data-i="${i}" aria-pressed="${i===S.track}" ${lock?'disabled':''}><b>${lock?'Κλειδωμένη':t.n}</b><span>${lock?'Ολοκλήρωσε την προηγούμενη':'Κέρδη ×'+fmt(t.tm)}</span><i></i></button>`}).join('')}
+$('tracks').addEventListener('click',e=>{const b=e.target.closest('.tk');if(!b||b.disabled)return;const i=+b.dataset.i;if(i===S.track)return;S.track=i;loadTrack(i);renderTracks();save()});
+
+function row(u,pre){return `<div class="up"><div class="ut"><h3>${u.n}<small id="${pre}l-${u.id}"></small></h3><p>${u.d}</p><p class="ef" id="${pre}e-${u.id}"></p></div><button class="buy" id="${pre}b-${u.id}"><span></span><b class="num"></b></button></div>`}
+function renderUps(){$('ups').innerHTML=UP.map(u=>row(u,'u')).join('');$('pups').innerHTML=PU.map(u=>row(u,'p')).join('');
+  UP.forEach(u=>$('ub-'+u.id).addEventListener('click',()=>{audio();buyUp(u)}));
+  PU.forEach(u=>$('pb-'+u.id).addEventListener('click',()=>{audio();buyPu(u)}));setRows()}
+function setRow(u,pre,lv,have,unit){
+  const l=lv[u.id],mx=l>=u.max,btn=$(pre+'b-'+u.id);
+  $(pre+'l-'+u.id).textContent=u.max<1e9?`${l}/${u.max}`:'Επ. '+l;
+  $(pre+'e-'+u.id).textContent=mx?'Τώρα: '+u.ef(l):u.ef(l)+'  →  '+u.ef(l+1);
+  let n=1,tot=cost(u,l);
+  if(pre==='u'&&S.buyMax&&!mx){let c=0,k=l;n=0;while(k<u.max&&n<500&&c+cost(u,k)<=have){c+=cost(u,k);k++;n++}if(n)tot=c;else n=1}
+  btn.className='buy'+(mx?' max':have<tot?' no':'');btn.disabled=mx;
+  btn.firstChild.textContent=mx?'Μέγιστο':n>1?`Αγορά ×${n}`:'Αγορά';
+  btn.lastChild.textContent=mx?'MAX':unit(tot);
+}
+function setRows(){UP.forEach(u=>setRow(u,'u',S.u,S.money,money));PU.forEach(u=>setRow(u,'p',S.p,S.stars,c=>fmt(c)+' ★'))}
+document.querySelectorAll('[data-bm]').forEach(b=>b.addEventListener('click',()=>{S.buyMax=+b.dataset.bm;document.querySelectorAll('[data-bm]').forEach(x=>x.setAttribute('aria-pressed',x===b));setRows()}));
+$('autoTg').addEventListener('click',()=>{S.autoOn=S.autoOn?0:1;ui()});
+
+let lastM=0;
+function ui(){
+  const mEl=$('money');mEl.textContent=money(S.money);
+  if(S.money>lastM*1.02+1){mEl.classList.add('pop');setTimeout(()=>mEl.classList.remove('pop'),110)}lastM=S.money;
+  $('rate').textContent=money(S.ema)+' / δευτ.';
+  const t=TR[S.track],pr=Math.min(1,S.tEarn[S.track]/t.goal);
+  $('gname').textContent=S.done[S.track]?`«${t.n}»: ολοκληρώθηκε`:`Στόχος πίστας «${t.n}»`;
+  $('gtxt').textContent=`${money(Math.min(S.tEarn[S.track],t.goal))} / ${money(t.goal)}`;
+  $('gbar').style.width=(pr*100)+'%';
+  document.querySelectorAll('.tk').forEach((b,i)=>b.lastChild.style.setProperty('--p',(i<S.unl?Math.min(1,S.tEarn[i]/TR[i].goal)*100:0)+'%'));
+  $('sVal').textContent=money(ballVal()*t.tm*pMult());
+  $('sIv').textContent=ivl().toFixed(2)+'s'+(S.u.multi?' ×'+(S.u.multi+1):'');
+  $('sBalls').textContent=balls.length;$('sBest').textContent=money(S.best);
+  setRows();
+  const g=starGain();
+  $('stars').textContent=fmt(S.stars);$('sgain').textContent='+'+fmt(g);$('pmul').textContent='×'+fmt(pMult());
+  const pb=$('pbtn');pb.disabled=g<1;if(!pb.dataset.c)pb.textContent=g<1?'Prestige (χρειάζεσαι 1 αστέρι)':`Prestige για +${fmt(g)} αστέρια`;
+  $('pnote').textContent=`Επόμενο αστέρι όταν τα κέρδη αυτού του γύρου φτάσουν ${money(Math.pow(g+1,2)*1e5)} (τώρα ${money(S.run)}).`;
+  const at=$('autoTg');at.hidden=!S.p.auto;at.textContent='Αυτόματη αγορά: '+(S.autoOn?'ναι':'όχι');
+  $('dUp').classList.toggle('on',UP.some(u=>S.u[u.id]<u.max&&S.money>=cost(u,S.u[u.id])));
+  $('dPr').classList.toggle('on',g>=1||PU.some(u=>S.p[u.id]<u.max&&S.stars>=cost(u,S.p[u.id])));
+  $('snd').innerHTML=S.sound?ICON_ON:ICON_OFF;
+}
+function confirmBtn(b,fn,label){if(b.dataset.c){delete b.dataset.c;b.textContent=label;fn();return}b.dataset.c=1;b.textContent='Σίγουρα; Πάτα ξανά';setTimeout(()=>{if(b.dataset.c){delete b.dataset.c;b.textContent=label;ui()}},3000)}
+$('pbtn').addEventListener('click',()=>{audio();confirmBtn($('pbtn'),prestige,'Prestige')});
+$('rst').addEventListener('click',()=>confirmBtn($('rst'),()=>{S=def();loadTrack(0);renderTracks();renderUps();save();$('saveMsg').textContent='Η πρόοδος διαγράφηκε.';showTab('play')},'Διαγραφή προόδου'));
+const enc=()=>btoa(unescape(encodeURIComponent(JSON.stringify(S))));
+$('exp').addEventListener('click',()=>{save();$('saveTx').value=enc();$('saveMsg').textContent='Ο κωδικός είναι στο πλαίσιο.'});
+$('cpy').addEventListener('click',()=>{save();const t=enc();$('saveTx').value=t;navigator.clipboard.writeText(t).then(()=>$('saveMsg').textContent='Αντιγράφηκε!',()=>$('saveMsg').textContent='Επίλεξε και αντέγραψε τον κωδικό από το πλαίσιο.')});
+$('imp').addEventListener('click',()=>{try{merge(JSON.parse(decodeURIComponent(escape(atob($('saveTx').value.trim())))));loadTrack(S.track);renderTracks();renderUps();save();$('saveMsg').textContent='Η πρόοδος φορτώθηκε!'}catch(e){$('saveMsg').textContent='Ο κωδικός δεν είναι σωστός.'}});
+$('snd').addEventListener('click',()=>{audio();S.sound=S.sound?0:1;ui();save()});
+function modal(t,p){$('mt').textContent=t;$('mp').textContent=p;$('modal').hidden=false;$('mok').focus()}
+$('mok').addEventListener('click',()=>{$('modal').hidden=true});
+
+let lastTap=0,tapped=false;
+cv.addEventListener('pointerdown',e=>{audio();const now=performance.now();if(now-lastTap<70)return;lastTap=now;
+  const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,[a,b]=cur.drop;spawn(Math.min(b,Math.max(a,x)));
+  if(!tapped){tapped=true;$('hint').style.opacity=0}});
+
+function dur(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} ώρ. ${m} λεπ.`:`${m} λεπ.`}
+function away(secs,eff){const g=S.ema*Math.min(secs,8*3600)*eff;if(g>0)earn(g,true);return g}
+
+/* ---------- Loop ---------- */
+let last=performance.now(),acc=0,autoT=0,uiT=0,saveT=0;
+function loop(t){
+  let dt=(t-last)/1000;last=t;
+  if(dt>3)away(dt,1);
+  dt=Math.min(dt,.05);time+=dt;
+  for(const p of movers)p.x=p.bx+Math.sin(time*p.sp+p.ph)*p.amp;
+  acc+=dt;const iv=ivl();let gd=0;while(acc>=iv&&gd<30){acc-=iv;gd++;for(let k=0;k<=S.u.multi;k++)spawn()}if(gd>=30)acc=0;
+  const n=Math.ceil(dt*240);for(let i=0;i<n;i++)step(dt/n);
+  fx(dt);pb=Math.min(4,pb+.6);db=Math.min(6,db+.35);
+  secT+=dt;if(secT>=1){const r=secAcc/secT;S.ema=S.ema?S.ema*.8+r*.2:r;secAcc=0;secT=0}
+  if(S.p.auto&&S.autoOn&&(autoT+=dt)>.4){autoT=0;autobuy()}
+  if((uiT+=dt)>.2){uiT=0;ui()}
+  if((saveT+=dt)>5){saveT=0;save()}
+  if(tab==='play')draw();
+  requestAnimationFrame(loop);
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
+window.addEventListener('pagehide',save);
+
+load();
+const gone=(Date.now()-S.last)/1000;
+loadTrack(S.track);renderTracks();renderUps();size();ui();
+if(S.life>200){tapped=true;$('hint').style.opacity=0}
+if(gone>60&&S.ema>0){const g=away(gone,offE());if(g>0)modal('Καλώς ήρθες πίσω!',`Όσο έλειπες (${dur(Math.min(gone,28800))}) οι μπίλιες έφεραν ${money(g)}, με απόδοση ${Math.round(offE()*100)}%.`)}
+requestAnimationFrame(loop);
+}
+</script>
+</body></html>
